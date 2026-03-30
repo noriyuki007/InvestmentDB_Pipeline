@@ -1,0 +1,5 @@
+requests
+feedparser
+youtube-transcript-api
+google-generativeai
+pytz
