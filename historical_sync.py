@@ -151,7 +151,8 @@ def push_to_notion(data, url, source, media_type, published_at):
             "情報の鮮度": {"select": {"name": data["freshness"]}},
             "重要度": {"select": {"name": data["importance"]}},
             "キーワード": {"rich_text": [{"text": {"content": ", ".join(data["keywords"]) if isinstance(data["keywords"], list) else data["keywords"]}}]},
-            "公開日時": {"date": {"start": published_at}}
+            "公開日時": {"date": {"start": published_at}},
+            "更新日時": {"date": {"start": datetime.now(JST).isoformat()}}
         }
     }
     resp = requests.post("https://api.notion.com/v1/pages", headers=headers, json=payload)
