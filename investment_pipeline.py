@@ -121,11 +121,11 @@ def push_to_notion(data, url, source, media_type, published_at):
             "アセットクラス": {"multi_select": [{"name": a} for a in data["asset_classes"]]},
             "情報の種類": {"multi_select": [{"name": c} for c in data["categories"]]},
             "市場センチメント": {"select": {"name": data["market_sentiment"]}},
-            "結論・コアメッセージ": {"rich_text": [{"text": {"content": data["core_message"]}}]},
-            "初心者向けアクション": {"rich_text": [{"text": {"content": data["actionable_advice"]}}]},
+            "結論・コアメッセージ": {"rich_text": [{"text": {"content": ", ".join(data["core_message"]) if isinstance(data["core_message"], list) else data["core_message"]}}]},
+            "初心者向けアクション": {"rich_text": [{"text": {"content": ", ".join(data["actionable_advice"]) if isinstance(data["actionable_advice"], list) else data["actionable_advice"]}}]},
             "情報の鮮度": {"select": {"name": data["freshness"]}},
             "重要度": {"select": {"name": data["importance"]}},
-            "キーワード": {"rich_text": [{"text": {"content": data["keywords"]}}]},
+            "キーワード": {"rich_text": [{"text": {"content": ", ".join(data["keywords"]) if isinstance(data["keywords"], list) else data["keywords"]}}]},
             "公開日時": {"date": {"start": published_at}}
         }
     }
