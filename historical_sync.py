@@ -14,22 +14,27 @@ NOTION_DB_ID = os.getenv("NOTION_DB_ID")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 
 WATCH_LIST = [
-    # --- YouTube Channels ---
-    {"name": "後藤達也 (YouTube)", "type": "youtube", "id": "UCeLeyHAaZJb4tm0cAMxc60Q"},
-    {"name": "Bloomberg Tech", "type": "youtube", "id": "UCrM7B7_vPBV_BNis7HuySgA"},
+    # --- Global / US Sources (English Content - Prioritize for immediately visibility) ---
+    {"name": "CNBC Television", "type": "youtube", "id": "UCvJJ_dzjPrnTXbxpPnmS17g"},
+    {"name": "Yahoo Finance (US)", "type": "youtube", "id": "UCEAZeUIe50jnB_SSsRYsi8A"},
+    {"name": "Reuters", "type": "youtube", "id": "UCqnbDFdCpuN8CMEg0VuEBqA"},
+    {"name": "ARK Invest", "type": "youtube", "id": "UC9Iu_SIsyAtTe_pLzBvG_qQ"},
+    {"name": "WSJ (The Wall Street Journal)", "type": "youtube", "id": "UCBwBaH6f_S0fO-lYp-J8GAA"},
+    {"name": "CNBC Top News", "type": "rss", "url": "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=401&id=10000311"},
+    {"name": "Seeking Alpha", "type": "rss", "url": "https://seekingalpha.com/market_news.xml"},
+    {"name": "Financial Times", "type": "rss", "url": "https://www.ft.com/?format=rss"},
+    
+    # --- Japan / Domestic Sources ---
     {"name": "高橋ダン", "type": "youtube", "id": "UCFXl12dZUPs7MLy_dMkMZYw"},
+    {"name": "後藤達也 (YouTube)", "type": "youtube", "id": "UCeLeyHAaZJb4tm0cAMxc60Q"},
     {"name": "PIVOT", "type": "youtube", "id": "UC2iBbSKP7sBvYm2X8W5q4Jg"},
     {"name": "テレ東BIZ", "type": "youtube", "id": "UCC22P0P46H7_vjO04eG-QvA"},
+    {"name": "Bloomberg Tech", "type": "youtube", "id": "UCrM7B7_vPBV_BNis7HuySgA"},
     {"name": "エミンチャンネル", "type": "youtube", "id": "UCW9U9rN6Qn29zL49nE15Uog"},
     {"name": "トウシル (楽天証券)", "type": "youtube", "id": "UC5BiTvy2Ni2MyigJPspjhOA"},
     {"name": "米国株 ぱんさん", "type": "youtube", "id": "UC-3yS19v_L5I8X8S8_tX5kA"},
-    
-    # --- RSS Feeds ---
-    {"name": "TradingView", "type": "rss", "url": "https://jp.tradingview.com/feed/"},
     {"name": "日経新聞 (キーワード)", "type": "rss", "url": "https://news.google.com/rss/search?q=%E6%97%A5%E6%9C%AC%E7%B5%8C%E6%B8%88%E6%96%B0%E8%81%9E&hl=ja&gl=JP&ceid=JP:ja"},
-    {"name": "米国株 (キーワード)", "type": "rss", "url": "https://news.google.com/rss/search?q=%E7%B1%B3%E5%9B%BD%E6%A0%AA&hl=ja&gl=JP&ceid=JP:ja"},
-    {"name": "CoinDesk Japan", "type": "rss", "url": "https://www.coindeskjapan.com/feed/"},
-    {"name": "Investing.com", "type": "rss", "url": "https://jp.investing.com/rss/news.rss"}
+    {"name": "米国株 (キーワード)", "type": "rss", "url": "https://news.google.com/rss/search?q=%E7%B1%B3%E5%9B%BD%E6%A0%AA&hl=ja&gl=JP&ceid=JP:ja"}
 ]
 
 # Configure APIs
@@ -39,6 +44,7 @@ model = genai.GenerativeModel('gemini-flash-latest')
 JST = pytz.timezone('Asia/Tokyo')
 
 def normalize_to_jst(date_str):
+    """Normalize various date formats from RSS/Atom to JST ISO string."""
     try:
         dt = None
         try:
@@ -52,6 +58,7 @@ def normalize_to_jst(date_str):
     return datetime.now(JST).isoformat()
 
 def is_duplicate(url):
+    """Check Notion if the URL is already registered."""
     headers = {
         "Authorization": f"Bearer {NOTION_API_KEY}",
         "Notion-Version": "2022-06-28",
@@ -64,18 +71,46 @@ def is_duplicate(url):
     return False
 
 def get_transcript(video_id):
+    """Fetch transcript, return None if unavailable."""
     try:
-        ts = YouTubeTranscriptApi().fetch(video_id, languages=['ja', 'en'])
+        ts = YouTubeTranscriptApi().fetch(video_id, languages=['en', 'ja'])
         return " ".join([e.text for e in ts])
     except:
         return None
 
 def analyze_content_with_retry(text, source_name, media_type, max_retries=3):
-    """Gemini analysis with retry logic for rate limits."""
+    """Gemini analysis with retry logic and multi-language support."""
     system_prompt = f"""
     You are a professional financial analyst. Analyze the following {media_type} content from {source_name}.
     Output ONLY a JSON object in Japanese.
-    JSON schema includes: title_jp, markets, categories, asset_classes, market_sentiment, core_message, actionable_advice, freshness, importance, keywords.
+
+    TRANSLATION RULE:
+    If the content is in English, translate it to high-quality Japanese.
+    Analyze the impact specifically for Japanese investors (e.g., JPY fluctuations, Nikkei 225 impact).
+
+    STRICT CATEGORIZATION RULES:
+    1. Info Category: ["マクロ経済・市場動向", "ファンダメンタルズ分析", "テクニカル分析", "企業情報・ニュース", "投資哲学・知識"]
+    2. Target Markets: ["日本市場", "米国市場", "欧州市場", "中国・アジア市場", "新興国市場", "FX / 為替", "コモディティ"]
+    3. Asset Classes: ["日本株", "米国株", "オルカン", "S&P500", "ナスダック", "債券", "ゴールド", "仮想通貨", "個別株", "投資信託"]
+    4. Freshness: ["超速報・即実行", "短期トレンド", "中長期・知識"]
+
+    OUTPUT STYLE:
+    - core_message: 背景理由を含めた核心的結論（150字程度）。海外情報の場合は日本市場への影響を必ず含むこと。
+    - actionable_advice: 日本の投資家が取るべき具体的行動（150-200字程度）。
+
+    JSON Schema:
+    {{
+      "title_jp": "内容のタイトル",
+      "markets": ["市場"],
+      "categories": ["種類"],
+      "asset_classes": ["アセット"],
+      "market_sentiment": "強気/弱気/中立",
+      "core_message": "要約",
+      "actionable_advice": "アクション",
+      "freshness": "鮮度",
+      "importance": "★★★",
+      "keywords": "ワード"
+    }}
     """
     
     for i in range(max_retries):

@@ -13,22 +13,27 @@ NOTION_DB_ID = os.getenv("NOTION_DB_ID")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 
 WATCH_LIST = [
-    # --- YouTube Channels ---
-    {"name": "後藤達也 (YouTube)", "type": "youtube", "id": "UCeLeyHAaZJb4tm0cAMxc60Q"},
-    {"name": "Bloomberg Tech", "type": "youtube", "id": "UCrM7B7_vPBV_BNis7HuySgA"},
+    # --- Global / US Sources (English Content) ---
+    {"name": "CNBC Television", "type": "youtube", "id": "UCvJJ_dzjPrnTXbxpPnmS17g"},
+    {"name": "Yahoo Finance (US)", "type": "youtube", "id": "UCEAZeUIe50jnB_SSsRYsi8A"},
+    {"name": "Reuters", "type": "youtube", "id": "UCqnbDFdCpuN8CMEg0VuEBqA"},
+    {"name": "ARK Invest", "type": "youtube", "id": "UC9Iu_SIsyAtTe_pLzBvG_qQ"},
+    {"name": "WSJ (The Wall Street Journal)", "type": "youtube", "id": "UCBwBaH6f_S0fO-lYp-J8GAA"},
+    {"name": "CNBC Top News", "type": "rss", "url": "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=401&id=10000311"},
+    {"name": "Seeking Alpha", "type": "rss", "url": "https://seekingalpha.com/market_news.xml"},
+    {"name": "Financial Times", "type": "rss", "url": "https://www.ft.com/?format=rss"},
+    
+    # --- Japan / Domestic Sources (Japanese Content) ---
     {"name": "高橋ダン", "type": "youtube", "id": "UCFXl12dZUPs7MLy_dMkMZYw"},
+    {"name": "後藤達也 (YouTube)", "type": "youtube", "id": "UCeLeyHAaZJb4tm0cAMxc60Q"},
     {"name": "PIVOT", "type": "youtube", "id": "UC2iBbSKP7sBvYm2X8W5q4Jg"},
     {"name": "テレ東BIZ", "type": "youtube", "id": "UCC22P0P46H7_vjO04eG-QvA"},
+    {"name": "Bloomberg Tech", "type": "youtube", "id": "UCrM7B7_vPBV_BNis7HuySgA"},
     {"name": "エミンチャンネル", "type": "youtube", "id": "UCW9U9rN6Qn29zL49nE15Uog"},
     {"name": "トウシル (楽天証券)", "type": "youtube", "id": "UC5BiTvy2Ni2MyigJPspjhOA"},
     {"name": "米国株 ぱんさん", "type": "youtube", "id": "UC-3yS19v_L5I8X8S8_tX5kA"},
-    
-    # --- RSS Feeds ---
-    {"name": "TradingView", "type": "rss", "url": "https://jp.tradingview.com/feed/"},
     {"name": "日経新聞 (キーワード)", "type": "rss", "url": "https://news.google.com/rss/search?q=%E6%97%A5%E6%9C%AC%E7%B5%8C%E6%B8%88%E6%96%B0%E8%81%9E&hl=ja&gl=JP&ceid=JP:ja"},
-    {"name": "米国株 (キーワード)", "type": "rss", "url": "https://news.google.com/rss/search?q=%E7%B1%B3%E5%9B%BD%E6%A0%AA&hl=ja&gl=JP&ceid=JP:ja"},
-    {"name": "CoinDesk Japan", "type": "rss", "url": "https://www.coindeskjapan.com/feed/"},
-    {"name": "Investing.com", "type": "rss", "url": "https://jp.investing.com/rss/news.rss"}
+    {"name": "米国株 (キーワード)", "type": "rss", "url": "https://news.google.com/rss/search?q=%E7%B1%B3%E5%9B%BD%E6%A0%AA&hl=ja&gl=JP&ceid=JP:ja"}
 ]
 
 # Configure APIs
@@ -52,7 +57,8 @@ def normalize_to_jst(date_str):
         if dt:
             return dt.astimezone(JST).isoformat()
     except Exception as e:
-        print(f"Date parsing error for {date_str}: {e}")
+        # Fallback if parsing fails
+        pass
     return datetime.now(JST).isoformat()
 
 def is_duplicate(url):
@@ -77,39 +83,43 @@ def is_duplicate(url):
 def get_transcript(video_id):
     """Fetch transcript, return None if unavailable."""
     try:
-        ts = YouTubeTranscriptApi().fetch(video_id, languages=['ja', 'en'])
+        ts = YouTubeTranscriptApi().fetch(video_id, languages=['en', 'ja'])
         return " ".join([e.text for e in ts])
     except:
         return None
 
 def analyze_content(text, source_name, media_type):
-    """Gemini analysis with strict schema."""
+    """Gemini analysis with strict schema and multi-language support."""
     system_prompt = f"""
     You are a professional financial analyst. Analyze the following {media_type} content from {source_name}.
     Output ONLY a JSON object in Japanese.
 
+    TRANSLATION RULE:
+    If the content is in English, translate it to high-quality Japanese.
+    Analyze the impact specifically for Japanese investors (e.g., JPY fluctuations, Nikkei 225 impact).
+
     STRICT CATEGORIZATION RULES:
-    1. Info Category: Select 1-2 from: ["マクロ経済・市場動向", "ファンダメンタルズ分析", "テクニカル分析", "企業情報・ニュース", "投資哲学・知識"]
-    2. Target Markets: ["FX（為替）", "株式（米国株・日本株等）", "暗号資産（仮想通貨）", "先物・コモディティ"]
-    3. Asset Classes: ["米国株", "日本株", "S&P500インデックスファンド", "個別株", "高配当株", "不動産", "コモディティ", "仮想通貨", "金", "債券"]
+    1. Info Category: ["マクロ経済・市場動向", "ファンダメンタルズ分析", "テクニカル分析", "企業情報・ニュース", "投資哲学・知識"]
+    2. Target Markets: ["日本市場", "米国市場", "欧州市場", "中国・アジア市場", "新興国市場", "FX / 為替", "コモディティ"]
+    3. Asset Classes: ["日本株", "米国株", "オルカン", "S&P500", "ナスダック", "債券", "ゴールド", "仮想通貨", "個別株", "投資信託"]
     4. Freshness: ["超速報・即実行", "短期トレンド", "中長期・知識"]
 
     OUTPUT STYLE:
-    - core_message: 背景理由を含めた核心的結論（150字程度）。
-    - actionable_advice: 初心者が取るべき具体的行動、設定、注意点（150-200字程度）。
+    - core_message: 背景理由を含めた核心的結論（150字程度）。海外情報の場合は日本市場への影響を必ず含むこと。
+    - actionable_advice: 日本の投資家が取るべき具体的行動（150-200字程度）。
 
-    JSON:
+    JSON Schema:
     {{
-      "title_jp": "内容のタイトル",
-      "markets": ["市場"],
-      "categories": ["種類"],
-      "asset_classes": ["アセット"],
+      "title_jp": "魅力的な日本語タイトル",
+      "markets": ["市場ラベル"],
+      "categories": ["種類ラベル"],
+      "asset_classes": ["アセットラベル"],
       "market_sentiment": "強気/弱気/中立",
-      "core_message": "要約",
-      "actionable_advice": "アクション",
-      "freshness": "鮮度",
+      "core_message": "要約本文",
+      "actionable_advice": "具体的アドバイス",
+      "freshness": "鮮度ラベル",
       "importance": "★★★",
-      "keywords": "ワード"
+      "keywords": "重要キーワード"
     }}
     """
     config = genai.types.GenerationConfig(temperature=0.0, response_mime_type="application/json")
