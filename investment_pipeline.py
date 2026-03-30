@@ -13,9 +13,22 @@ NOTION_DB_ID = os.getenv("NOTION_DB_ID")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 
 WATCH_LIST = [
+    # --- YouTube Channels ---
     {"name": "後藤達也 (YouTube)", "type": "youtube", "id": "UCeLeyHAaZJb4tm0cAMxc60Q"},
-    {"name": "Bloomberg Tech (YouTube)", "type": "youtube", "id": "UCrM7B7_vPBV_BNis7HuySgA"},
-    {"name": "TradingView (RSS)", "type": "rss", "url": "https://jp.tradingview.com/feed/"}
+    {"name": "Bloomberg Tech", "type": "youtube", "id": "UCrM7B7_vPBV_BNis7HuySgA"},
+    {"name": "高橋ダン", "type": "youtube", "id": "UCFXl12dZUPs7MLy_dMkMZYw"},
+    {"name": "PIVOT", "type": "youtube", "id": "UC2iBbSKP7sBvYm2X8W5q4Jg"},
+    {"name": "テレ東BIZ", "type": "youtube", "id": "UCC22P0P46H7_vjO04eG-QvA"},
+    {"name": "エミンチャンネル", "type": "youtube", "id": "UCW9U9rN6Qn29zL49nE15Uog"},
+    {"name": "トウシル (楽天証券)", "type": "youtube", "id": "UC5BiTvy2Ni2MyigJPspjhOA"},
+    {"name": "米国株 ぱんさん", "type": "youtube", "id": "UC-3yS19v_L5I8X8S8_tX5kA"},
+    
+    # --- RSS Feeds ---
+    {"name": "TradingView", "type": "rss", "url": "https://jp.tradingview.com/feed/"},
+    {"name": "日経新聞 (キーワード)", "type": "rss", "url": "https://news.google.com/rss/search?q=%E6%97%A5%E6%9C%AC%E7%B5%8C%E6%B8%88%E6%96%B0%E8%81%9E&hl=ja&gl=JP&ceid=JP:ja"},
+    {"name": "米国株 (キーワード)", "type": "rss", "url": "https://news.google.com/rss/search?q=%E7%B1%B3%E5%9B%BD%E6%A0%AA&hl=ja&gl=JP&ceid=JP:ja"},
+    {"name": "CoinDesk Japan", "type": "rss", "url": "https://www.coindeskjapan.com/feed/"},
+    {"name": "Investing.com", "type": "rss", "url": "https://jp.investing.com/rss/news.rss"}
 ]
 
 # Configure APIs
