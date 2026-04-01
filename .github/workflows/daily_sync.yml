@@ -2,8 +2,10 @@ name: Daily Investment Sync
 
 on:
   schedule:
-    - cron: '0 21 * * *' # 日本時間の朝6:00に実行 (UTC 21:00)
-  workflow_dispatch: # 手動実行ボタンも残す
+    - cron: '0 21 * * *' # 日本時間の朝06:00
+    - cron: '0 3 * * *'  # 日本時間の昼12:00
+    - cron: '0 12 * * *' # 日本時間の夜21:00
+  workflow_dispatch:
 
 jobs:
   build:
@@ -20,5 +22,5 @@ jobs:
         env:
           NOTION_API_KEY: ${{ secrets.NOTION_API_KEY }}
           NOTION_DB_ID: ${{ secrets.NOTION_DB_ID }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         run: python investment_pipeline.py

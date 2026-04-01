@@ -1,7 +1,9 @@
 import json
 import requests
 import feedparser
-import google.generativeai as genai
+import random
+import time
+from openai import OpenAI
 from youtube_transcript_api import YouTubeTranscriptApi
 from datetime import datetime, timezone, timedelta
 import pytz
@@ -10,7 +12,7 @@ import os
 # --- Configuration (Read from Environment Variables for Security) ---
 NOTION_API_KEY = os.getenv("NOTION_API_KEY")
 NOTION_DB_ID = os.getenv("NOTION_DB_ID")
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 
 WATCH_LIST = [
     # --- Global / US Sources (English Content) ---
@@ -22,24 +24,43 @@ WATCH_LIST = [
     {"name": "CNBC Top News", "type": "rss", "url": "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=401&id=10000311"},
     {"name": "Seeking Alpha", "type": "rss", "url": "https://seekingalpha.com/market_news.xml"},
     {"name": "Financial Times", "type": "rss", "url": "https://www.ft.com/?format=rss"},
+    {"name": "WSJ Markets", "type": "rss", "url": "https://feeds.a.dj.com/rss/RSSMarketsMain.xml"},
+    {"name": "NYT Business", "type": "rss", "url": "https://rss.nytimes.com/services/xml/rss/nyt/Business.xml"},
+    {"name": "BBC Business", "type": "rss", "url": "http://feeds.bbci.co.uk/news/business/rss.xml"},
+    {"name": "CNN Business", "type": "rss", "url": "http://rss.cnn.com/rss/edition_business.rss"},
+    {"name": "CoinTelegraph (Global)", "type": "rss", "url": "https://cointelegraph.com/rss"},
     
-    # --- Japan / Domestic Sources (Japanese Content) ---
-    {"name": "高橋ダン", "type": "youtube", "id": "UCFXl12dZUPs7MLy_dMkMZYw"},
+    # --- Japan / Domestic News (RSS) ---
+    {"name": "日本経済新聞", "type": "rss", "url": "https://news.google.com/rss/search?q=%E6%97%A5%E6%9C%AC%E7%B5%8C%E6%B8%88%E6%96%B0%E8%81%9E&hl=ja&gl=JP&ceid=JP:ja"},
+    {"name": "Reuters Japan", "type": "rss", "url": "https://assets.wor.jp/rss/rdf/reuters/top.rdf"},
+    {"name": "Bloomberg Japan", "type": "rss", "url": "https://assets.wor.jp/rss/rdf/bloomberg/markets.rdf"},
+    {"name": "ダイヤモンドZAi", "type": "rss", "url": "https://news.yahoo.co.jp/rss/media/dzai/all.xml"},
+    {"name": "東洋経済オンライン", "type": "rss", "url": "https://toyokeizai.net/list/feed/header"},
+    {"name": "Investing.com Japan", "type": "rss", "url": "https://jp.investing.com/rss/news_1.rss"},
+    {"name": "マネビバ (MONEY PLUS)", "type": "rss", "url": "https://news.yahoo.co.jp/rss/media/moneyplus/all.xml"},
+    {"name": "Finasee (フィナシー)", "type": "rss", "url": "https://news.yahoo.co.jp/rss/media/finasee/all.xml"},
+    {"name": "Yahoo!ニュース ビジネス", "type": "rss", "url": "https://news.yahoo.co.jp/rss/topics/business.xml"},
+    {"name": "FISCO（フィスコ）", "type": "rss", "url": "https://news.yahoo.co.jp/rss/media/fisco/all.xml"},
+    {"name": "CoinDesk Japan", "type": "rss", "url": "https://news.yahoo.co.jp/rss/media/coindesk/all.xml"},
+    {"name": "ITmedia ビジネス", "type": "rss", "url": "https://news.yahoo.co.jp/rss/media/it_business/all.xml"},
+
+    # --- Japan / Analysis & specialized (YouTube) ---
     {"name": "後藤達也 (YouTube)", "type": "youtube", "id": "UCeLeyHAaZJb4tm0cAMxc60Q"},
     {"name": "PIVOT", "type": "youtube", "id": "UC2iBbSKP7sBvYm2X8W5q4Jg"},
     {"name": "テレ東BIZ", "type": "youtube", "id": "UCC22P0P46H7_vjO04eG-QvA"},
-    {"name": "Bloomberg Tech", "type": "youtube", "id": "UCrM7B7_vPBV_BNis7HuySgA"},
     {"name": "エミンチャンネル", "type": "youtube", "id": "UCW9U9rN6Qn29zL49nE15Uog"},
+    {"name": "高橋ダン", "type": "youtube", "id": "UCFXl12dZUPs7MLy_dMkMZYw"},
+    {"name": "お金のまなびば！", "type": "youtube", "id": "UCVx4SuP1joFQXoqK5JFUmsg"},
+    {"name": "両学長 リベラルアーツ大学", "type": "youtube", "id": "UC67Wr_9pA4I0glIxDt_Cpyw"},
+    {"name": "大河内薫マネリテ大学", "type": "youtube", "id": "UCs7rJz4WvRVd0-PbXKiBi2Q"},
+    {"name": "本田の本棚", "type": "youtube", "id": "UCzTbix5plC6aK09UtWfM_Pg"},
+    {"name": "節約オタクふゆこ", "type": "youtube", "id": "UC7Uc7ZmNOt_sPLFl7ZM83iQ"},
     {"name": "トウシル (楽天証券)", "type": "youtube", "id": "UC5BiTvy2Ni2MyigJPspjhOA"},
-    {"name": "米国株 ぱんさん", "type": "youtube", "id": "UC-3yS19v_L5I8X8S8_tX5kA"},
-    {"name": "日経新聞 (キーワード)", "type": "rss", "url": "https://news.google.com/rss/search?q=%E6%97%A5%E6%9C%AC%E7%B5%8C%E6%B8%88%E6%96%B0%E8%81%9E&hl=ja&gl=JP&ceid=JP:ja"},
-    {"name": "米国株 (キーワード)", "type": "rss", "url": "https://news.google.com/rss/search?q=%E7%B1%B3%E5%9B%BD%E6%A0%AA&hl=ja&gl=JP&ceid=JP:ja"}
+    {"name": "米国株 ぱんさん", "type": "youtube", "id": "UC-3yS19v_L5I8X8S8_tX5kA"}
 ]
 
 # Configure APIs
-if GEMINI_API_KEY:
-    genai.configure(api_key=GEMINI_API_KEY)
-model = genai.GenerativeModel('gemini-flash-latest')
+client = OpenAI(api_key=OPENAI_API_KEY)
 JST = pytz.timezone('Asia/Tokyo')
 
 def normalize_to_jst(date_str):
@@ -99,10 +120,11 @@ def analyze_content(text, source_name, media_type):
     Analyze the impact specifically for Japanese investors (e.g., JPY fluctuations, Nikkei 225 impact).
 
     STRICT CATEGORIZATION RULES:
-    1. Info Category: ["マクロ経済・市場動向", "ファンダメンタルズ分析", "テクニカル分析", "企業情報・ニュース", "投資哲学・知識"]
+    1. Info Category: ["マクロ経済・市場動向", "ファンダメンタルズ分析", "テクニカル分析", "企業情報・ニュース", "投資哲学・知識", "投資心理学", "情報リテラシー"]
     2. Target Markets: ["日本市場", "米国市場", "欧州市場", "中国・アジア市場", "新興国市場", "FX / 為替", "コモディティ"]
     3. Asset Classes: ["日本株", "米国株", "オルカン", "S&P500", "ナスダック", "債券", "ゴールド", "仮想通貨", "個別株", "投資信託"]
     4. Freshness: ["超速報・即実行", "短期トレンド", "中長期・知識"]
+    5. Importance: 5段階の星 ("★", "★★", "★★★", "★★★★", "★★★★★")
 
     OUTPUT STYLE:
     - core_message: 背景理由を含めた核心的結論（150字程度）。海外情報の場合は日本市場への影響を必ず含むこと。
@@ -118,13 +140,20 @@ def analyze_content(text, source_name, media_type):
       "core_message": "要約本文",
       "actionable_advice": "具体的アドバイス",
       "freshness": "鮮度ラベル",
-      "importance": "★★★",
+      "importance": "★★★★★",
       "keywords": "重要キーワード"
     }}
     """
-    config = genai.types.GenerationConfig(temperature=0.0, response_mime_type="application/json")
-    response = model.generate_content(f"{system_prompt}\n\nContent:\n{text}", generation_config=config)
-    return json.loads(response.text)
+    response = client.chat.completions.create(
+        model="gpt-4o-mini",
+        messages=[
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": f"Content:\n{text}"}
+        ],
+        temperature=0.0,
+        response_format={"type": "json_object"}
+    )
+    return json.loads(response.choices[0].message.content)
 
 def push_to_notion(data, url, source, media_type, published_at):
     """Push analysis result to Notion."""
@@ -166,8 +195,14 @@ def run_pipeline():
             feed_url = item["url"]
         
         feed = feedparser.parse(feed_url)
-        # Check latest 2 entries to avoid overload
-        for entry in feed.entries[:2]:
+        
+        # Determine limit based on source type (Increased to 30 for higher density)
+        if item["type"] == "youtube":
+            entries = feed.entries[:2] # Strict limit for YouTube protection
+        else:
+            entries = feed.entries[:30] # High density discovery for RSS
+            
+        for entry in entries:
             url = entry.link
             if is_duplicate(url):
                 print(f"Skipping (Already registered): {entry.title}")
@@ -178,6 +213,8 @@ def run_pipeline():
             # Content Acquisition & Fallback logic
             content_text = ""
             if item["type"] == "youtube":
+                # Random delay to prevent YouTube rate blocks
+                time.sleep(random.uniform(3, 5))
                 video_id = entry.yt_videoid if hasattr(entry, 'yt_videoid') else url.split("v=")[-1]
                 transcript = get_transcript(video_id)
                 if transcript:

@@ -1,5 +1,7 @@
 requests
 feedparser
+openai
 youtube-transcript-api
-google-generativeai
 pytz
+tweepy
+python-dotenv
